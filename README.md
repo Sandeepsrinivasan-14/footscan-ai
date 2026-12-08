@@ -155,7 +155,7 @@ SHA-256 checksums are pinned in [`FootScan_AI_Core/WEIGHTS.sha256`](FootScan_AI_
 - Weights are loaded with `torch.load(..., weights_only=True)`, so a tampered checkpoint cannot
   execute code through pickle.
 - CI deliberately does not fetch LFS objects on every run (each download counts against the free
-  LFS bandwidth quota). Real-model tests run from the manual "integration" workflow dispatch.
+  LFS bandwidth quota). Real-model tests run for published releases and when requested through the manual CI workflow.
 - Provenance: the model was trained on the public Foot Ulcer Segmentation Challenge data
   (see `FootScan_AI_Core/README.md`). Confirm the dataset's and the upstream code's licence terms
   before any redistribution beyond research use.
@@ -263,7 +263,7 @@ python scripts/e2e_server.py     # the same server on its own, for poking at the
 
 CI (`.github/workflows/ci.yml`) runs lint, the unit/API tests, the Playwright browser tests (including axe accessibility checks in both themes), and a Docker build + smoke test
 (non-root user, `/health` 200, `/ready` 503 without weights) on every PR. The real-model integration
-job is manual (`workflow_dispatch`). Dependabot tracks pip, GitHub Actions and Docker updates.
+job runs for published releases and opt-in `workflow_dispatch` runs. Dependabot tracks pip, GitHub Actions and Docker updates.
 See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Known limitations

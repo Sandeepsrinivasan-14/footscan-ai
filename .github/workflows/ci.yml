@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  release:
+    types: [published]
   workflow_dispatch:
     inputs:
       run_integration:
@@ -80,7 +82,9 @@ jobs:
       - name: Frontend syntax check (ES modules)
         run: |
           set -e
-          for f in $(find frontend/js -name '*.js'); do node --experimental-default-type=module --check "$f"; done
+          while IFS= read -r -d '' file; do
+            node --experimental-default-type=module --check "$file"
+          done < <(find frontend/js -name '*.js' -print0)
 
       - name: Install Playwright browser
         working-directory: e2e
@@ -132,7 +136,7 @@ jobs:
       - name: Smoke test /health (live) and /ready (not ready without weights)
         run: |
           docker run -d --name footscan -p 8000:8000 footscan-ai:ci
-          for i in $(seq 1 60); do
+          for _ in $(seq 1 60); do
             if curl -fsS http://127.0.0.1:8000/health >/dev/null 2>&1; then break; fi
             sleep 2
           done
@@ -144,13 +148,14 @@ jobs:
           docker logs footscan | tail -n 20
 
   integration:
-    # Manual only (Actions -> CI -> Run workflow): needs the real weights from Git LFS.
-    if: github.event_name == 'workflow_dispatch' && inputs.run_integration
+    # Keep LFS downloads off routine pushes and PRs. Verify every published release.
+    if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && inputs.run_integration)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          lfs: true
+
+      - name: Fetch the serving checkpoint
+        run: git lfs pull --include='FootScan_AI_Core/footscan_best_model.pth' --exclude=''
 
       - uses: actions/setup-python@v5
         with:
@@ -167,11 +172,9 @@ jobs:
             --index-url https://download.pytorch.org/whl/cpu
           pip install -r requirements-dev.txt
 
-      - name: Verify weights are real files, not LFS pointers
-        run: |
-          size="$(stat -c%s FootScan_AI_Core/footscan_best_model.pth)"
-          echo "footscan_best_model.pth: ${size} bytes"
-          test "${size}" -gt 1000000
+      - name: Verify the serving checkpoint checksum
+        working-directory: FootScan_AI_Core
+        run: awk '$2 == "*footscan_best_model.pth"' WEIGHTS.sha256 | sha256sum --check
 
       - name: Integration tests (real model)
         run: pytest -m integration -v
